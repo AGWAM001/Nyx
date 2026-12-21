@@ -12,6 +12,7 @@ import {
   fetchBaseFee,
   SequenceConflictError,
 } from "../lib/stellar/payments";
+import { getFeeTiers } from "../lib/stellar/fees";
 import {
   isValidAddress,
   isValidAmount,
@@ -100,6 +101,15 @@ export function SendForm() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [stage, setStage] = useState<"form" | "review" | "sending" | "done">("form");
   const [feeXlm, setFeeXlm] = useState<string | null>(null);
+  const [feeStroops, setFeeStroops] = useState<string | null>(null);
+  const [feeFreshness, setFeeFreshness] = useState<{
+    fresh: boolean;
+    stale: boolean;
+    freshness: string;
+  } | null>(null);
+  // Monotonic token so a slow fee_stats response can never overwrite a newer
+  // estimate (refresh race protection).
+  const feeRequest = useRef(0);
   const [txHash, setTxHash] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [lastRefresh, setLastRefresh] = useState(0);
@@ -307,9 +317,23 @@ export function SendForm() {
     // entering review and block if the answer moved since confirmation.
     if (!(await recheckFederation())) return;
     setStage("review");
+    const request = ++feeRequest.current;
     try {
-      setFeeXlm(estimateFeeXlm(1, await fetchBaseFee()));
+      const { tiers, fresh, stale, freshness, error } = await getFeeTiers();
+      // Drop stale responses so an old estimate can't overwrite a newer one.
+      if (feeRequest.current !== request) return;
+      if (error) {
+        setFeeXlm(null);
+        setError("Could not estimate the network fee. You can still continue.");
+      } else {
+        // Show the selected tier (standard) with freshness info.
+        const standard = tiers.find((t) => t.label === "standard");
+        setFeeXlm(standard ? standard.xlm : null);
+        setFeeStroops(standard ? standard.stroops.toString() : null);
+        setFeeFreshness({ fresh, stale, freshness });
+      }
     } catch (e) {
+      if (feeRequest.current !== request) return;
       console.error(friendlyErrorMessage(e));
       setFeeXlm(null);
       setError("Could not estimate the network fee. You can still continue.");
@@ -491,7 +515,20 @@ export function SendForm() {
           )}
           <div className="flex justify-between">
             <dt className="text-dim">Estimated network fee</dt>
-            <dd className="text-ink">{feeXlm ? `${feeXlm} XLM` : "unknown"}</dd>
+            <dd className="text-ink">
+              {feeXlm
+                ? `${feeXlm} XLM (${feeFreshness?.stale ? "stale" : "live"})`
+                : "unknown"}
+              {feeXlm && feeStroops && (
+                <span className="block text-xs text-dim">{feeStroops} stroops</span>
+              )}
+              {feeFreshness && (
+                <span className="block text-xs text-dim">
+                  {feeFreshness.freshness}
+                  {feeFreshness.stale ? " (stale data, showing fallback)" : ""}
+                </span>
+              )}
+            </dd>
           </div>
         </dl>
         {error && <p className="mt-3 text-sm text-danger">{error}</p>}
