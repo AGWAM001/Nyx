@@ -172,6 +172,21 @@ Known gap pinned by the suite: `isValidAmount` has no upper bound, so
 amounts above int64-max stroops pass validation and only fail inside the
 SDK operation builder. Proposed for maintainer review.
 
+
+## 13. Sensitive-field clearing
+
+- [ ] On **/unlock**, enter a password and switch to another tab; returning
+      shows an empty password field. Repeat with a page hide/navigation.
+- [ ] On **/create** import flow, enter a secret key and password, then hide
+      the tab; both sensitive inputs are cleared when the page is restored.
+- [ ] On the new-wallet backup step, hide the tab; the one-time secret key
+      is removed and the page returns to the wallet setup choice screen
+      (never a blank backup step). A new key must be generated to continue.
+- [ ] Initial wallet-status hydration from `checking` to `locked` does
+      not clear browser/password-manager autofill. A later real transition
+      from `unlocked` to `locked`, or wallet logout, clears sensitive state.
+- [ ] Clearing sensitive values does not submit a form or erase unrelated
+      UI state.
 ## 13. StreamPay companion (read-only stream viewer)
 
 Requires a deployment configured with `NEXT_PUBLIC_STREAMPAY_CONTRACT_ID`

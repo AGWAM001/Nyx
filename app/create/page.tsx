@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { Button } from "../../components/ui/Button";
 import { Card, CardTitle } from "../../components/ui/Card";
 import { Input } from "../../components/ui/Input";
+import { useSensitiveField } from "../../components/useSensitiveField";
 import { useWallet } from "../../components/WalletProvider";
 import { createWallet, finalizeWallet, isValidSecretKey } from "../../lib/wallet/wallet";
 import { MIN_PASSWORD_LENGTH } from "../../lib/wallet/keystore";
@@ -45,6 +46,22 @@ export default function CreateWalletPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const clearSensitive = useCallback(() => {
+    setPassword("");
+    setConfirmPassword("");
+    setImportValue("");
+    setSecretKey(null);
+    setConfirmedBackup(false);
+    // The backup step requires the secret key to render. Return to a valid
+    // setup screen instead of leaving the user on an empty conditional step.
+    setPublicKey(null);
+    setStage("choice");
+    setMode("create");
+    setError(null);
+    setImportError(null);
+  }, []);
+  useSensitiveField(clearSensitive);
 
   const replacing = walletStatus === "locked" || walletStatus === "unlocked";
 
