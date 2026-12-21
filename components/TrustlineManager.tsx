@@ -418,7 +418,7 @@ export function TrustlineManager() {
                       <span title={blocked?.reason}>
                         <Badge tone="neutral">
                           {Number(b.total) > 0
-                            ? `balance ${b.total} — clear to remove`
+                            ? `balance ${b.total} — clear it to remove`
                             : "open offers — cancel to remove"}
                         </Badge>
                       </span>

@@ -89,7 +89,7 @@ export function Header() {
             </nav>
           )}
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <RpcHealthBadge />
           <span className="rounded-full bg-blush-100 px-2.5 py-0.5 text-xs font-medium text-blush-700">
             {stellarConfig.name}
