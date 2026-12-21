@@ -24,6 +24,7 @@ export function SavedContracts({ onSelect }: { onSelect?: (contractId: string) =
   useEffect(() => {
     const book = createSavedContractsStore();
     store.current = book;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loading saved contracts from localStorage (external system) on mount
     setEntries(book.list());
     setWarning(book.warning());
     setReady(true);

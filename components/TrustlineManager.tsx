@@ -22,6 +22,7 @@ import {
   trustlineLimitReviewCopy,
 } from "../lib/stellar/trustline-limit";
 import { friendlyErrorMessage } from "../lib/errors";
+import type { Balance } from "../lib/stellar/account";
 import { stellarConfig } from "../lib/stellar/config";
 import { deriveAccountLifecycle, describeLifecycleError } from "../lib/stellar/lifecycle";
 import { ESTIMATED_BASE_RESERVE_STROOPS } from "../lib/stellar/reserves";
@@ -159,6 +160,7 @@ export function TrustlineManager() {
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   // Merged-while-viewing detection for this view (see lifecycle.ts).
   const [wasFunded, setWasFunded] = useState(false);
+  const [selectedAsset, setSelectedAsset] = useState<Balance | null>(null);
 
   useEffect(() => {
     if (!notFunded && (account !== null || reserve !== null)) {
@@ -391,6 +393,7 @@ export function TrustlineManager() {
                     <span className="text-sm text-ink">{b.total}</span>
                     <Button
                       variant="ghost"
+                      className="min-h-[var(--nyx-control-min-height)]"
                       onClick={() => setSelectedAsset(b)}
                       aria-label={`View ${b.assetCode} asset details`}
                     >

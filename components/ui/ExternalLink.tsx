@@ -41,6 +41,7 @@ export interface ExternalLinkProps {
   href: string;
   children: ReactNode;
   className?: string;
+  ariaLabel?: string;
 }
 
 /**
@@ -49,7 +50,7 @@ export interface ExternalLinkProps {
  * against `stellarConfig` (explorer / Friendbot). Non-allowlisted or
  * malformed URLs render as plain text instead of a clickable link.
  */
-export function ExternalLink({ href, children, className }: ExternalLinkProps) {
+export function ExternalLink({ href, children, className, ariaLabel }: ExternalLinkProps) {
   if (!isAllowedExternalHref(href)) {
     if (process.env.NODE_ENV !== "production") {
       console.error("Blocked non-allowlisted external link");
@@ -58,7 +59,7 @@ export function ExternalLink({ href, children, className }: ExternalLinkProps) {
   }
 
   return (
-    <a href={href} target="_blank" rel="noreferrer noopener" className={className}>
+    <a href={href} target="_blank" rel="noreferrer noopener" className={className} aria-label={ariaLabel}>
       {children}
       <span className="sr-only"> (opens in new tab)</span>
     </a>

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Card, CardTitle } from "./ui/Card";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
+import { ExternalLink } from "./ui/ExternalLink";
 import { useWallet } from "./WalletProvider";
 import {
   fetchOffersPage,
@@ -251,15 +252,13 @@ export function OpenOffers() {
                       {OFFER_RESERVE_XLM} XLM
                     </td>
                     <td className="py-2.5">
-                      <a
+                      <ExternalLink
                         href={explorerAccountUrl(publicKey)}
-                        target="_blank"
-                        rel="noreferrer"
                         className="text-blush-500 hover:text-blush-600 text-xs"
-                        aria-label={`View account in explorer (offer ${offer.id})`}
+                        ariaLabel={`View account in explorer (offer ${offer.id})`}
                       >
                         View ↗
-                      </a>
+                      </ExternalLink>
                     </td>
                   </tr>
                 ))}

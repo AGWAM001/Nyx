@@ -36,14 +36,19 @@ import { useSensitiveField } from "../components/useSensitiveField";
 
 function renderHook(clear: () => void) {
   hookIndex = 0;
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- test harness with mocked React hooks, not a component
   useSensitiveField(clear);
 }
 
 afterEach(() => {
-  for (const slot of slots) slot.cleanup?.();
+  for (const slot of slots) {
+    slot.cleanup?.();
+    slot.cleanup = undefined;
+  }
   slots.length = 0;
   listeners.clear();
   walletStatus = "checking";
+  vi.unstubAllGlobals();
 });
 
 describe("useSensitiveField", () => {
@@ -79,10 +84,12 @@ describe("useSensitiveField", () => {
     [...(listeners.get("pagehide") ?? [])][0]();
     expect(clear).toHaveBeenCalledTimes(2);
 
-    for (const slot of slots) slot.cleanup?.();
+    for (const slot of slots) {
+      slot.cleanup?.();
+      slot.cleanup = undefined;
+    }
     expect(listeners.get("visibilitychange")?.size).toBe(0);
     expect(listeners.get("pagehide")?.size).toBe(0);
-    vi.unstubAllGlobals();
   });
 
   it("ignores initial checking-to-locked hydration but clears on a later lock transition", () => {
@@ -100,6 +107,5 @@ describe("useSensitiveField", () => {
     walletStatus = "locked";
     renderHook(clear);
     expect(clear).toHaveBeenCalledTimes(1);
-    vi.unstubAllGlobals();
   });
 });

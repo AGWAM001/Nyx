@@ -7,10 +7,13 @@ import { Badge } from "./ui/Badge";
 import { ExternalLink } from "./ui/ExternalLink";
 import { AssetDetail } from "./AssetDetail";
 import { useWallet } from "./WalletProvider";
-import { compareAmounts, subtractAmounts } from "../lib/stellar/validation";
+import {
+  compareAmounts,
+  stroopsToAmount,
+  subtractAmounts,
+} from "../lib/stellar/validation";
 import { friendbotAccountUrl, stellarConfig } from "../lib/stellar/config";
-import { compareAmounts, stroopsToAmount } from "../lib/stellar/validation";
-import { stellarConfig } from "../lib/stellar/config";
+import type { Balance } from "../lib/stellar/account";
 import { MIN_REFRESH_INTERVAL_MS } from "../lib/stellar/client";
 import {
   confirmFriendbotFunding,
@@ -150,6 +153,7 @@ export function BalanceList({
   // from a never-funded account, so remember (this unlocked view only)
   // that the account was funded. Reset on lock below.
   const [wasFunded, setWasFunded] = useState(false);
+  const [selectedAsset, setSelectedAsset] = useState<Balance | null>(null);
   const aliveRef = useRef(true);
   const busyRef = useRef(false);
   const runRef = useRef(0);
@@ -264,6 +268,7 @@ export function BalanceList({
           >
             Fund this account with Friendbot →
           </ExternalLink>
+        )}
         <p className="mt-2 text-sm text-dim">{lifecycle.action}</p>
         {lifecycle.minimumStartingBalance && (
           <p className="mt-2 text-xs text-dim">
@@ -326,7 +331,7 @@ export function BalanceList({
   const breakdown = reserve?.breakdown;
   return (
     <Card>
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <CardTitle>Balance</CardTitle>
         {status === "loading" && balances.length > 0 && (
           <span role="status" aria-live="polite" className="text-xs text-dim">
@@ -378,7 +383,7 @@ export function BalanceList({
                       <Badge tone="neutral">{b.assetIssuer?.slice(0, 8)}…</Badge>
                     )}
                   </div>
-                  <div className="text-right">
+                  <div className="min-w-0 text-right">
                     <p
                       className={`text-sm font-medium ${availablePositive ? "text-ink" : "text-dim"}`}
                     >
@@ -389,7 +394,7 @@ export function BalanceList({
                   <button
                     type="button"
                     onClick={() => setSelectedAsset(b)}
-                    className="text-xs font-medium text-blush-600 hover:text-blush-700"
+                    className="inline-flex min-h-[var(--nyx-control-min-height)] items-center text-xs font-medium text-blush-600 hover:text-blush-700"
                     aria-label={`View ${isXlm ? "XLM" : b.assetCode} asset details`}
                   >
                     Details

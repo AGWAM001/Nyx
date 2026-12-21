@@ -278,7 +278,7 @@ describe("getFeeTiers", () => {
 
     expect(tier.stroops).toBe(100n);
     // 100 stroops = 0.0000100 XLM
-    expect(tier.xlm).toBe("0.00001");
+    expect(tier.xlm).toBe("0.0000100");
   });
 
   it("formats XLM correctly for 1 XLM (10_000_000 stroops)", async () => {
@@ -304,7 +304,7 @@ describe("getFeeTiers", () => {
     const tier = result.tiers[0];
 
     expect(tier.stroops).toBe(10_000_000n);
-    expect(tier.xlm).toBe("1");
+    expect(tier.xlm).toBe("1.0000000");
   });
 
   it("handles missing fields gracefully", async () => {
@@ -401,7 +401,7 @@ describe("getBaseFeeFallback", () => {
     const fallback = getBaseFeeFallback();
 
     expect(fallback.stroops).toBe(1000n);
-    expect(fallback.xlm).toBe("0.0001");
+    expect(fallback.xlm).toBe("0.0001000");
     expect(fallback.label).toBe("base fee (estimated)");
   });
 });
@@ -409,6 +409,6 @@ describe("getBaseFeeFallback", () => {
 // Helper to format stroops as XLM string for test verification.
 function stroopsToXlmString(stroops: bigint): string {
   const whole = stroops / 10_000_000n;
-  const frac = (stroops % 10_000_000n).toString().padStart(7, "0").replace(/0+$/, "");
-  return frac ? `${whole}.${frac}` : `${whole}`;
+  const frac = (stroops % 10_000_000n).toString().padStart(7, "0");
+  return `${whole}.${frac}`;
 }

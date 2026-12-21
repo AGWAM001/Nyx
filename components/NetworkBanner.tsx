@@ -47,11 +47,6 @@ export function NetworkBanner() {
       <ExternalLink
         className="font-medium text-blush-500 hover:text-blush-600"
         href={stellarConfig.explorerBaseUrl}
-      <a
-        className="font-medium text-blush-700 underline underline-offset-2 hover:text-blush-600"
-        href={stellarConfig.explorerBaseUrl}
-        target="_blank"
-        rel="noopener noreferrer"
       >
         Explorer
       </ExternalLink>
@@ -63,11 +58,6 @@ export function NetworkBanner() {
           <ExternalLink
             className="font-medium text-blush-500 hover:text-blush-600"
             href={stellarConfig.friendbotUrl}
-          <a
-            className="font-medium text-blush-700 underline underline-offset-2 hover:text-blush-600"
-            href={stellarConfig.friendbotUrl}
-            target="_blank"
-            rel="noopener noreferrer"
           >
             Friendbot
           </ExternalLink>

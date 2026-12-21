@@ -16,7 +16,7 @@ describe("PasswordInput", () => {
     expect(input.autocomplete).toBe("new-password");
     expect(input.getAttribute("autocapitalize")).toBe("off");
     expect(input.getAttribute("autocorrect")).toBe("off");
-    expect(input.spellcheck).toBe(false);
+    expect(input.getAttribute("spellcheck")).toBe("false");
     expect(input.getAttribute("aria-describedby")).toBe("input-password-hint");
     expect(h.text()).toContain("At least 12 characters.");
     await h.unmount();

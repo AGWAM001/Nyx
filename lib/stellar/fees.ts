@@ -112,8 +112,8 @@ function isReasonableStroops(stroops: bigint): boolean {
  */
 function stroopsToXlm(stroops: bigint): string {
   const whole = stroops / 10_000_000n;
-  const frac = (stroops % 10_000_000n).toString().padStart(7, "0").replace(/0+$/, "");
-  return frac ? `${whole}.${frac}` : `${whole}`;
+  const frac = (stroops % 10_000_000n).toString().padStart(7, "0");
+  return `${whole}.${frac}`;
 }
 
 /** Derive three labelled tiers (economy/standard/priority) from raw fee stats.

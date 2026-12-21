@@ -5,7 +5,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Card, CardTitle } from "./ui/Card";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
-import { Badge } from "./ui/Badge";
 import { ExternalLink } from "./ui/ExternalLink";
 import { HistoryDetail, formatOperationTypeLabel } from "./HistoryDetail";
 import { useWallet } from "./WalletProvider";
@@ -399,41 +398,6 @@ export function HistoryList({
 
       {entries.length === 0 && !loadingInitial && !initialError && !notFunded ? (
         <p className="text-sm text-dim">No transactions yet on this account.</p>
-      ) : (
-        <ul className="divide-y divide-blush-200">
-          {entries.map((entry) => (
-            <li key={entry.id} className="flex items-center justify-between gap-3 py-3">
-              <div className="min-w-0">
-                <p
-                  className={`truncate text-sm font-medium ${
-                    entry.direction === "received" ? "text-success" : "text-ink"
-                  }`}
-                >
-                  {entry.direction === "received" ? "+" : "−"}
-                  {entry.amount} {entry.assetCode === "native" ? "XLM" : entry.assetCode}
-                </p>
-                <p className="truncate text-xs text-dim">
-                  {entry.direction === "received" ? "from" : "to"}{" "}
-                  {entry.counterparty.slice(0, 6)}…{entry.counterparty.slice(-4)}
-                  {entry.memo ? ` · ${entry.memo}` : ""}
-                </p>
-              </div>
-              <div className="flex shrink-0 flex-col items-end gap-1">
-                <span className="text-xs text-dim">
-                  {new Date(entry.createdAt).toLocaleString()}
-                </span>
-                {!entry.successful ? (
-                  <Badge tone="danger">failed</Badge>
-                ) : (
-                  <ExternalLink
-                    href={explorerTxUrl(entry.hash)}
-                    className="text-xs font-medium text-blush-500 hover:text-blush-600"
-                  >
-                    view in explorer
-                  </ExternalLink>
-                )}
-              </div>
-            </li>
       ) : entries.length === 0 ? null : (
         <div className="flex flex-col gap-5">
           {groups.map((group) => (
@@ -525,14 +489,12 @@ export function HistoryList({
                                   : "Details"}
                             </button>
                             {entry.successful && entry.hash && (
-                              <a
+                              <ExternalLink
                                 href={explorerTxUrl(entry.hash)}
-                                target="_blank"
-                                rel="noopener noreferrer"
                                 className="text-xs font-medium text-blush-700 underline underline-offset-2 hover:text-blush-600"
                               >
                                 Explorer
-                              </a>
+                              </ExternalLink>
                             )}
                             <button
                               type="button"

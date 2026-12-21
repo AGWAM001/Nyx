@@ -19,6 +19,7 @@ import {
   isValidAmount,
   isValidMemo,
   isAmountWithinBalance,
+  percentageOfSpendable,
 } from "../lib/stellar/validation";
 import { explorerTxUrl, stellarConfig } from "../lib/stellar/config";
 import { MIN_REFRESH_INTERVAL_MS } from "../lib/stellar/client";
@@ -153,6 +154,21 @@ export function SendForm() {
   // balance − selling liabilities. Read-only context; validation below
   // and the builder both enforce it.
   const spendable = selected?.balance.available ?? selected?.balance.total ?? "0";
+  const isNativeAsset = !selected || selected.balance.assetCode === "native";
+  const percentageShortcuts = [2500, 5000, 7500].map((basisPoints) => ({
+    basisPoints,
+    label: `${basisPoints / 100}%`,
+    calculatedAmount:
+      isNativeAsset && !reserve
+        ? null
+        : percentageOfSpendable(spendable, basisPoints),
+  }));
+  const amount =
+    selectedPercentage === null
+      ? manualAmount
+      : (percentageShortcuts.find(
+          (shortcut) => shortcut.basisPoints === selectedPercentage
+        )?.calculatedAmount ?? "");
 
   const federated = isFederatedAddress(destination);
   // Derived, not stored: a lookup only counts for the exact input it

@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { explorerAccountUrl } from "../lib/stellar/config";
+import { ExternalLink } from "./ui/ExternalLink";
 import {
   formatExactAmount,
   loadAssetStats,
@@ -191,14 +192,12 @@ export function AssetDetail({
                 >
                   Copy issuer
                 </button>
-                <a
+                <ExternalLink
                   href={explorerAccountUrl(assetIssuer)}
-                  target="_blank"
-                  rel="noreferrer"
                   className="text-xs font-medium text-blush-600 hover:text-blush-700"
                 >
                   View issuer in Stellar Expert →
-                </a>
+                </ExternalLink>
                 {copyMessage && (
                   <span role="status" className="text-xs text-dim">
                     {copyMessage}

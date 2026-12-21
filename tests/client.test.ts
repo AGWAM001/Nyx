@@ -67,9 +67,10 @@ describe("withTimeout", () => {
       setTimeout(() => reject(error), 50);
     });
     const result = withTimeout(request, 50);
+    const assertion = expect(result).rejects.toBe(error);
 
     await vi.advanceTimersByTimeAsync(50);
-    await expect(result).rejects.toBe(error);
+    await assertion;
     expect(vi.getTimerCount()).toBe(0);
   });
 
