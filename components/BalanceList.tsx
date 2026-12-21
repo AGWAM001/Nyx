@@ -4,8 +4,11 @@ import { useEffect, useRef, useState } from "react";
 
 import { Card, CardTitle } from "./ui/Card";
 import { Badge } from "./ui/Badge";
+import { ExternalLink } from "./ui/ExternalLink";
 import { AssetDetail } from "./AssetDetail";
 import { useWallet } from "./WalletProvider";
+import { compareAmounts, subtractAmounts } from "../lib/stellar/validation";
+import { friendbotAccountUrl, stellarConfig } from "../lib/stellar/config";
 import { compareAmounts, stroopsToAmount } from "../lib/stellar/validation";
 import { stellarConfig } from "../lib/stellar/config";
 import { MIN_REFRESH_INTERVAL_MS } from "../lib/stellar/client";
@@ -254,6 +257,13 @@ export function BalanceList({
         <p className="mt-1 text-sm text-dim" role={merged ? "alert" : "status"}>
           {lifecycle.description}
         </p>
+        {friendbotAccountUrl(publicKey) && (
+          <ExternalLink
+            className="mt-3 inline-block text-sm font-medium text-blush-500 hover:text-blush-600"
+            href={friendbotAccountUrl(publicKey)!}
+          >
+            Fund this account with Friendbot →
+          </ExternalLink>
         <p className="mt-2 text-sm text-dim">{lifecycle.action}</p>
         {lifecycle.minimumStartingBalance && (
           <p className="mt-2 text-xs text-dim">
