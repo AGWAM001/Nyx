@@ -1,3 +1,4 @@
+import { ContractEvents } from "../../components/ContractEvents";
 import { ContractInvokeForm } from "../../components/ContractInvokeForm";
 import { SavedContracts } from "../../components/SavedContracts";
 import { ContractMetadata } from "../../components/ContractMetadata";
@@ -24,6 +25,7 @@ export default async function ContractsPage({
         initialFunctionName={deepLink.functionName ?? ""}
         invalidDeepLinkParams={deepLink.invalidParams}
       />
+      <ContractEvents />
     </div>
   );
 }
