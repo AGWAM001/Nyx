@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Card, CardTitle } from "./ui/Card";
 import { Badge } from "./ui/Badge";
+import { AssetDetail } from "./AssetDetail";
 import { useWallet } from "./WalletProvider";
 import { compareAmounts, stroopsToAmount } from "../lib/stellar/validation";
 import { stellarConfig } from "../lib/stellar/config";
@@ -375,6 +376,14 @@ export function BalanceList({
                     </p>
                     <p className="text-xs text-dim">of {b.total} total</p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedAsset(b)}
+                    className="text-xs font-medium text-blush-600 hover:text-blush-700"
+                    aria-label={`View ${isXlm ? "XLM" : b.assetCode} asset details`}
+                  >
+                    Details
+                  </button>
                 </div>
                 {!isXlm && (
                   <AssetMetadataDetails
@@ -474,6 +483,17 @@ export function BalanceList({
           {reserve.estimated ? ", estimated" : ""}). Reserved XLM can&apos;t be sent but
           is returned when you remove trustlines or offers.
         </p>
+      )}
+      {selectedAsset && (
+        <AssetDetail
+          assetCode={
+            selectedAsset.assetCode === "native" ? "XLM" : selectedAsset.assetCode
+          }
+          assetIssuer={selectedAsset.assetIssuer}
+          balance={selectedAsset.total}
+          limit={selectedAsset.limit}
+          onClose={() => setSelectedAsset(null)}
+        />
       )}
     </Card>
   );
