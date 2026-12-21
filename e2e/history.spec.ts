@@ -10,7 +10,7 @@ import { createWalletViaUi } from "./helpers/wallet";
 
 /**
  * History rendering + pagination (components/HistoryList.tsx,
- * lib/stellar/payments.ts fetchHistoryPage) against mocked Horizon
+ * lib/stellar/history.ts fetchAccountHistoryPage) against mocked Horizon
  * payment records and transaction memo lookups.
  */
 
@@ -38,7 +38,7 @@ test("sent and received rows render with memo, counterparty, failed badge", asyn
       `to ${COUNTERPARTY.slice(0, 6)}…${COUNTERPARTY.slice(-4)} · e2e memo`
     )
   ).toBeVisible();
-  await expect(activity.getByRole("link", { name: "view in explorer" }).first()).toHaveAttribute(
+  await expect(activity.getByRole("link", { name: "Explorer" }).first()).toHaveAttribute(
     "href",
     `https://stellar.expert/explorer/testnet/tx/${SENT_TX_HASH}`
   );
