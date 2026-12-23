@@ -44,6 +44,7 @@ import { AssetSearch } from "./AssetSearch";
 import { TrustlineLimitsDashboard } from "./TrustlineLimitsDashboard";
 import { AddressFingerprint } from "./AddressFingerprint";
 import { PriceHistory } from "./PriceHistory";
+import { TrustlineRiskPanel } from "./TrustlineRiskPanel";
 import {
   LiquidityPoolPositions,
   useLiquidityPoolPositions,
@@ -238,7 +239,9 @@ export function TrustlineManager() {
   // debounced, and an offline shell must never accept a submission in that gap.
   const browserOnline = useBrowserOnline();
   const guidance = connectivityGuidance(
-    browserOnline ? snapshot : { ...snapshot, state: "offline", reason: "browser-offline" }
+    browserOnline
+      ? snapshot
+      : { ...snapshot, state: "offline", reason: "browser-offline" }
   );
   const submissionBlocked = guidance.level === "block";
 
@@ -457,6 +460,11 @@ export function TrustlineManager() {
                           className="max-w-[13rem]"
                         />
                       )}
+                      <TrustlineRiskPanel
+                        assetCode={b.assetCode}
+                        assetIssuer={b.assetIssuer}
+                        ownPublicKey={publicKey}
+                      />
                       <AssetMetadataDetails
                         code={b.assetCode}
                         metadata={
@@ -491,7 +499,10 @@ export function TrustlineManager() {
                             >
                               {pending === b.assetIssuer ? "Removing…" : "Confirm"}
                             </Button>
-                            <Button variant="ghost" onClick={() => setConfirmRemove(null)}>
+                            <Button
+                              variant="ghost"
+                              onClick={() => setConfirmRemove(null)}
+                            >
                               Cancel
                             </Button>
                           </div>
@@ -615,6 +626,13 @@ export function TrustlineManager() {
             error={fieldErrors.issuer}
             hint="The account that issued the asset. Verify it with the issuer's docs."
           />
+          {isValidAssetCode(code.trim()) && isValidIssuer(issuer.trim()) && (
+            <TrustlineRiskPanel
+              assetCode={code.trim()}
+              assetIssuer={issuer.trim()}
+              ownPublicKey={publicKey}
+            />
+          )}
           <Input
             id="trustline-limit"
             label="Trustline limit (optional)"
@@ -716,7 +734,8 @@ export function TrustlineManager() {
           {resultHash && <TxStatusPanel hash={resultHash} />}
           {error && <p className="text-sm text-danger">{error}</p>}
           <div>
-            <Button type="submit"
+            <Button
+              type="submit"
               disabled={
                 pending !== null ||
                 submissionBlocked ||
