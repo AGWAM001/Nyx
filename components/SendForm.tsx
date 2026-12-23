@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { Card, CardTitle } from "./ui/Card";
 import { Button } from "./ui/Button";
@@ -81,6 +88,14 @@ import {
   DUPLICATE_PAYMENT_WINDOW_MS,
   findLikelyDuplicate,
 } from "../lib/stellar/duplicate-check";
+import { parsePaymentRequest, type PaymentRequest } from "../lib/stellar/payment-request";
+import {
+  preflightFingerprint,
+  PreflightRunner,
+  runPreflight,
+  type PreflightInput,
+  type PreflightResult,
+} from "../lib/stellar/preflight";
 import {
   getRecentHistorySnapshot,
   subscribeRecentHistory,
@@ -162,43 +177,54 @@ function validateSendFields(input: {
   federationMemo: string | undefined;
   memo: string;
 }): Record<string, string> {
-  const { federated, federation, destination, assetKey, balances, amount, spendable, federationMemo, memo } = input;
-const errs: Record<string, string> = {};
-if (federated) {
-  // A federated destination is only usable once resolved, confirmed
-  // by the user, and still fresh. Never fall back to a raw reading.
-  if (federation.status === "resolving") {
-    errs.destination = "Wait for the federation lookup to finish.";
-  } else if (federation.status === "error") {
-    errs.destination = federation.message;
-  } else if (federation.status !== "resolved") {
+  const {
+    federated,
+    federation,
+    destination,
+    assetKey,
+    balances,
+    amount,
+    spendable,
+    federationMemo,
+    memo,
+  } = input;
+  const errs: Record<string, string> = {};
+  if (federated) {
+    // A federated destination is only usable once resolved, confirmed
+    // by the user, and still fresh. Never fall back to a raw reading.
+    if (federation.status === "resolving") {
+      errs.destination = "Wait for the federation lookup to finish.";
+    } else if (federation.status === "error") {
+      errs.destination = federation.message;
+    } else if (federation.status !== "resolved") {
+      errs.destination =
+        "Enter a federated address as name*domain, or a G… account address.";
+    } else if (!federation.confirmed) {
+      errs.destination =
+        "Confirm the resolved account below before reviewing the payment.";
+    }
+    // An expired-but-confirmed resolution is not blocked here: both
+    // entering review and confirming re-resolve and compare first.
+  } else if (!isValidAddress(destination)) {
     errs.destination =
-      "Enter a federated address as name*domain, or a G… account address.";
-  } else if (!federation.confirmed) {
-    errs.destination =
-      "Confirm the resolved account below before reviewing the payment.";
+      "Enter a valid Stellar account address (starts with G, 56 characters), or a federated name*domain address.";
   }
-  // An expired-but-confirmed resolution is not blocked here: both
-  // entering review and confirming re-resolve and compare first.
-} else if (!isValidAddress(destination)) {
-  errs.destination =
-    "Enter a valid Stellar account address (starts with G, 56 characters), or a federated name*domain address.";
-}
 
-const { assetCode, assetIssuer } = parseAssetKey(assetKey);
-if (!hasDraftAssetTrustline(assetCode, assetIssuer, balances)) {
-  errs.asset =
-    "Selected asset no longer has a trustline or balance on this account. Choose another asset or add the trustline first.";
-}
+  const { assetCode, assetIssuer } = parseAssetKey(assetKey);
+  if (!hasDraftAssetTrustline(assetCode, assetIssuer, balances)) {
+    errs.asset =
+      "Selected asset no longer has a trustline or balance on this account. Choose another asset or add the trustline first.";
+  }
 
-if (!isValidAmount(amount)) {
-  errs["amount"] = "Enter a positive amount with at most 7 decimal places.";
-} else if (!isAmountWithinBalance(amount, spendable)) {
-  errs["amount"] = `Amount exceeds your spendable balance (${spendable} after reserves).`;
-}
-if (!federationMemo && memo && !isValidMemo(memo)) {
-  errs.memo = "Memo must be at most 28 bytes.";
-}
+  if (!isValidAmount(amount)) {
+    errs["amount"] = "Enter a positive amount with at most 7 decimal places.";
+  } else if (!isAmountWithinBalance(amount, spendable)) {
+    errs["amount"] =
+      `Amount exceeds your spendable balance (${spendable} after reserves).`;
+  }
+  if (!federationMemo && memo && !isValidMemo(memo)) {
+    errs.memo = "Memo must be at most 28 bytes.";
+  }
   return errs;
 }
 
@@ -246,6 +272,11 @@ export function SendForm() {
   const [selectedTemplate, setSelectedTemplate] = useState("");
   const [templateName, setTemplateName] = useState("");
   const [templateError, setTemplateError] = useState<string | null>(null);
+  const [requestConsent, setRequestConsent] = useState<
+    { request: PaymentRequest } | { error: string } | null
+  >(null);
+  const [preflight, setPreflight] = useState<PreflightResult | null>(null);
+  const preflightRunner = useRef(new PreflightRunner());
   const [receipt, setReceipt] = useState<{
     destination: string;
     destinationFingerprint: string;
@@ -262,7 +293,10 @@ export function SendForm() {
   const [receiptCopyFallback, setReceiptCopyFallback] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const errorSummaryRef = useRef<HTMLDivElement>(null);
-  const setAmount = (value: string) => { setSelectedPercentage(null); setManualAmount(value); };
+  const setAmount = (value: string) => {
+    setSelectedPercentage(null);
+    setManualAmount(value);
+  };
   const [phase, setPhase] = useState<SendFlowPhase>("editing");
   const phaseRef = useRef<SendFlowPhase>("editing");
   // eslint-disable-next-line react-hooks/refs -- synchronous mirror for guarded transitions
@@ -289,7 +323,9 @@ export function SendForm() {
   // debounced, and an offline shell must never accept a submission in that gap.
   const browserOnline = useBrowserOnline();
   const guidance = connectivityGuidance(
-    browserOnline ? snapshot : { ...snapshot, state: "offline", reason: "browser-offline" }
+    browserOnline
+      ? snapshot
+      : { ...snapshot, state: "offline", reason: "browser-offline" }
   );
   const submissionBlocked = guidance.level === "block";
 
@@ -305,16 +341,19 @@ export function SendForm() {
   const submittingRef = useRef(false);
   const revalidationSeqRef = useRef(0);
 
-  const dispatchPhase = useCallback((event: SendFlowEvent): boolean => {
-    const result = transitionSendFlow(phaseRef.current, event);
-    if (!result.ok) {
-      setError(result.reason);
-      return false;
-    }
-    phaseRef.current = result.next;
-    setPhase(result.next);
-    return true;
-  }, []);
+  const dispatchPhase = useCallback(
+    (event: SendFlowEvent): boolean => {
+      const result = transitionSendFlow(phaseRef.current, event);
+      if (!result.ok) {
+        setError(result.reason);
+        return false;
+      }
+      phaseRef.current = result.next;
+      setPhase(result.next);
+      return true;
+    },
+    [setError]
+  );
   const [acknowledgedWarningKey, setAcknowledgedWarningKey] = useState<string | null>(
     null
   );
@@ -505,9 +544,7 @@ export function SendForm() {
     basisPoints,
     label: `${basisPoints / 100}%`,
     calculatedAmount:
-      isNativeAsset && !reserve
-        ? null
-        : percentageOfSpendable(spendable, basisPoints),
+      isNativeAsset && !reserve ? null : percentageOfSpendable(spendable, basisPoints),
   }));
   const maxAmount =
     isNativeAsset && !reserve
@@ -609,6 +646,55 @@ export function SendForm() {
   ]);
   const warningAcknowledged = acknowledgedWarningKey === warningKey;
   const hasPaymentWarning = isSelfSend || likelyDuplicate !== null;
+
+  // Payment-request link consent (#37): a link never populates the form
+  // or opens signing by itself. Parse once, show every externally
+  // supplied field, and only fill the editable form after confirmation.
+  useEffect(() => {
+    const raw = new URLSearchParams(window.location.search).get("request");
+    if (!raw) return;
+    const parsed = parsePaymentRequest(raw);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time link parse on mount
+    setRequestConsent(
+      parsed.ok ? { request: parsed.request } : { error: parsed.message }
+    );
+  }, []);
+
+  const selectedAssetCode = selected?.balance.assetCode;
+  const selectedAssetIssuer = selected?.balance.assetIssuer;
+  const preflightInput: PreflightInput | null =
+    isValidAddress(paymentDestination) && isValidAmount(amount) && selectedAssetCode
+      ? {
+          destination: paymentDestination,
+          asset:
+            selectedAssetCode === "native"
+              ? "native"
+              : { code: selectedAssetCode, issuer: selectedAssetIssuer ?? "" },
+          amount: amount.trim(),
+          memo: effectiveMemo || undefined,
+          ownPublicKey: publicKey ?? undefined,
+        }
+      : null;
+  const currentFingerprint = preflightInput ? preflightFingerprint(preflightInput) : null;
+  const preflightCurrent =
+    preflight && currentFingerprint === preflight.fingerprint ? preflight : null;
+
+  // Debounced read-only destination preflight (#38). Editing any checked
+  // field changes the fingerprint, instantly invalidating the old verdict;
+  // the runner token drops slow stale responses.
+  useEffect(() => {
+    if (!preflightInput || phase !== "editing") {
+      preflightRunner.current.cancel();
+      return;
+    }
+    const timer = setTimeout(() => {
+      void preflightRunner.current.run(preflightInput).then((outcome) => {
+        if (!outcome.stale) setPreflight(outcome.result);
+      });
+    }, 600);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentFingerprint, phase]);
 
   // Debounced federation lookup. Editing is never blocked by a slow
   // server: input stays live, and stale answers are dropped by token.
@@ -905,6 +991,17 @@ export function SendForm() {
       return;
     }
 
+    if (preflightInput) {
+      const fresh = await runPreflight(preflightInput);
+      setPreflight(fresh);
+      if (fresh.status === "blocking") {
+        setError(
+          fresh.checks.find((c) => c.severity === "blocking")?.message ??
+            "Destination preflight blocked this payment."
+        );
+        return;
+      }
+    }
     if (!dispatchPhase({ type: "ENTER_REVIEW", canEnterReview: true })) return;
     try {
       const { tiers, fresh, stale, freshness, error } = await getFeeTiers();
@@ -1087,7 +1184,9 @@ export function SendForm() {
     dispatchPhase({ type: "RESET" });
   };
 
-  const discardDraft = () => { reset(); };
+  const discardDraft = () => {
+    reset();
+  };
 
   if (phase === "confirmed" && txHash) {
     const r = receipt;
@@ -1112,7 +1211,9 @@ export function SendForm() {
     return (
       <Card className="mx-auto max-w-md">
         <CardTitle>Payment sent</CardTitle>
-        <p className="text-sm text-success dark:text-success-dark">The network accepted your transaction.</p>
+        <p className="text-sm text-success dark:text-success-dark">
+          The network accepted your transaction.
+        </p>
         <dl className="mt-3 space-y-2 text-sm">
           <div className="flex justify-between gap-4">
             <dt className="text-dim">Network</dt>
@@ -1266,7 +1367,9 @@ export function SendForm() {
                 ? `${feeXlm} XLM (${feeFreshness?.stale ? "stale" : "live"})`
                 : "unknown"}
               {feeXlm && feeStroops && (
-                <span className="block text-xs text-dim dark:text-dim-dark">{feeStroops} stroops</span>
+                <span className="block text-xs text-dim dark:text-dim-dark">
+                  {feeStroops} stroops
+                </span>
               )}
               {feeFreshness && (
                 <span className="block text-xs text-dim dark:text-dim-dark">
@@ -1277,6 +1380,21 @@ export function SendForm() {
             </dd>
           </div>
         </dl>
+        {preflightCurrent && preflightCurrent.status !== "ok" && (
+          <div
+            role="status"
+            className="mt-3 rounded-xl border border-blush-200 px-3 py-2 text-sm dark:border-blush-800"
+          >
+            <p className="font-medium">
+              Destination preflight: {preflightCurrent.status}
+            </p>
+            {preflightCurrent.checks.map((check) => (
+              <p key={check.code} className="mt-1 text-dim dark:text-dim-dark">
+                {check.severity}: {check.message}
+              </p>
+            ))}
+          </div>
+        )}
         {guidance.message && (
           <p
             role="status"
@@ -1286,15 +1404,25 @@ export function SendForm() {
             {guidance.message}
           </p>
         )}
-        {error && <p role="alert" className="mt-3 text-sm text-danger dark:text-danger-dark">{error}</p>}
+        {error && (
+          <p role="alert" className="mt-3 text-sm text-danger dark:text-danger-dark">
+            {error}
+          </p>
+        )}
         {isSelfSend && (
-          <p className="mt-4 rounded-xl border border-blush-200 bg-blush-50 p-3 text-sm text-ink" role="alert">
+          <p
+            className="mt-4 rounded-xl border border-blush-200 bg-blush-50 p-3 text-sm text-ink"
+            role="alert"
+          >
             This payment is going to your own wallet address. Check the destination
             carefully; self-sends cannot be reversed.
           </p>
         )}
         {likelyDuplicate && (
-          <p className="mt-3 rounded-xl border border-blush-200 bg-blush-50 p-3 text-sm text-ink" role="alert">
+          <p
+            className="mt-3 rounded-xl border border-blush-200 bg-blush-50 p-3 text-sm text-ink"
+            role="alert"
+          >
             A matching successful payment was found at{" "}
             {new Date(likelyDuplicate.createdAt).toLocaleString()}.{" "}
             <ExternalLink
@@ -1335,7 +1463,11 @@ export function SendForm() {
           </Button>
           <Button
             onClick={() => void confirmSend()}
-            disabled={phase === "submitting" || submissionBlocked || (hasPaymentWarning && !warningAcknowledged)}
+            disabled={
+              phase === "submitting" ||
+              submissionBlocked ||
+              (hasPaymentWarning && !warningAcknowledged)
+            }
           >
             {phase === "submitting"
               ? "Signing and submitting…"
@@ -1375,37 +1507,149 @@ export function SendForm() {
             .filter(([, message]) => Boolean(message))
             .map(([field, message]) => ({ fieldId: `send-${field}`, message }))}
         />
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        {hasAnyInput && (
-          <Button variant="ghost" onClick={discardDraft}>
-            Discard draft
-          </Button>
-        )}
-      </div>
-
-      {draftNotice && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm ${
-            draftNotice.tone === "restored"
-              ? "border-blush-300 bg-blush-100 text-ink"
-              : draftNotice.tone === "warning"
-                ? "border-danger/30 bg-danger/5 text-danger"
-                : "border-blush-200 bg-blush-50 text-dim"
-          }`}
-        >
-          <span>{draftNotice.text}</span>
-          <button
-            type="button"
-            onClick={() => setDraftNotice(null)}
-            className="text-xs font-medium text-blush-600 hover:text-blush-700"
-          >
-            Dismiss
-          </button>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          {hasAnyInput && (
+            <Button variant="ghost" onClick={discardDraft}>
+              Discard draft
+            </Button>
+          )}
         </div>
-      )}
 
+        {draftNotice && (
+          <div
+            role="status"
+            aria-live="polite"
+            className={`mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm ${
+              draftNotice.tone === "restored"
+                ? "border-blush-300 bg-blush-100 text-ink"
+                : draftNotice.tone === "warning"
+                  ? "border-danger/30 bg-danger/5 text-danger"
+                  : "border-blush-200 bg-blush-50 text-dim"
+            }`}
+          >
+            <span>{draftNotice.text}</span>
+            <button
+              type="button"
+              onClick={() => setDraftNotice(null)}
+              className="text-xs font-medium text-blush-600 hover:text-blush-700"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {requestConsent && (
+          <div
+            role="alert"
+            className="rounded-xl border border-blush-300 bg-blush-100 px-4 py-3 text-sm text-ink dark:text-ink-dark"
+          >
+            {"error" in requestConsent ? (
+              <>
+                <p className="font-medium">This payment-request link was rejected.</p>
+                <p className="mt-1">{requestConsent.error} Nothing was filled in.</p>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setRequestConsent(null)}
+                >
+                  Dismiss
+                </Button>
+              </>
+            ) : (
+              <>
+                <p className="font-medium">Payment request from an external link</p>
+                <p className="mt-1">
+                  Every field below was supplied by the link, not by you. Check each one —
+                  confirming only fills the editable form; it does not send or sign
+                  anything.
+                </p>
+                <ul className="mt-2 list-disc space-y-1 ps-5">
+                  <li>
+                    Destination (externally supplied):{" "}
+                    <span className="break-all font-mono text-xs">
+                      {requestConsent.request.destination}
+                    </span>
+                  </li>
+                  {requestConsent.request.amount && (
+                    <li>Amount (externally supplied): {requestConsent.request.amount}</li>
+                  )}
+                  <li>
+                    Asset (externally supplied):{" "}
+                    {requestConsent.request.assetCode
+                      ? `${requestConsent.request.assetCode} issued by `
+                      : "XLM (native)"}
+                    {requestConsent.request.assetIssuer && (
+                      <details className="inline">
+                        <summary className="inline cursor-pointer">
+                          {requestConsent.request.assetIssuer.slice(0, 8)}…
+                          {requestConsent.request.assetIssuer.slice(-8)} (show full
+                          issuer)
+                        </summary>
+                        <span className="break-all font-mono text-xs">
+                          {requestConsent.request.assetIssuer}
+                        </span>
+                      </details>
+                    )}
+                  </li>
+                  {requestConsent.request.memo && (
+                    <li>
+                      Memo (externally supplied, {requestConsent.request.memoType}):{" "}
+                      {requestConsent.request.memo}
+                    </li>
+                  )}
+                  {requestConsent.request.msg && (
+                    <li>Message (unverified): {requestConsent.request.msg}</li>
+                  )}
+                  {requestConsent.request.originDomain && (
+                    <li>
+                      Origin domain (unverified claim):{" "}
+                      {requestConsent.request.originDomain}
+                    </li>
+                  )}
+                </ul>
+                {requestConsent.request.memoType &&
+                  requestConsent.request.memoType !== "MEMO_TEXT" && (
+                    <p className="mt-2">
+                      This request uses a {requestConsent.request.memoType} memo, which
+                      this form cannot set — confirming will not fill the memo.
+                    </p>
+                  )}
+                <div className="mt-3 flex gap-3">
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      const req = requestConsent.request;
+                      setDestination(req.destination);
+                      setDestinationEpoch((epoch) => epoch + 1);
+                      if (req.amount) setAmount(req.amount);
+                      if (req.memo && req.memoType === "MEMO_TEXT") setMemo(req.memo);
+                      if (req.assetCode && req.assetIssuer) {
+                        const key = `${req.assetCode}:${req.assetIssuer}`;
+                        if (assetOptions.some((o) => o.key === key)) setAssetKey(key);
+                        else
+                          setError(
+                            `You have no trustline for ${req.assetCode} from that issuer yet — add it before sending.`
+                          );
+                      } else {
+                        setAssetKey("native");
+                      }
+                      setRequestConsent(null);
+                    }}
+                  >
+                    Confirm and fill form
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => setRequestConsent(null)}
+                  >
+                    Reject link
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
         <Input
           id="send-destination"
           label="Destination address"
@@ -1453,27 +1697,33 @@ export function SendForm() {
         <div className="flex flex-wrap items-center gap-2">
           {contacts.length > 0 && (
             <>
-            <label htmlFor="send-saved-contact" className="sr-only">Saved contacts</label>
-            <select
-              id="send-saved-contact"
-              aria-label="Saved contacts"
-              value={selectedContact?.id ?? ""}
-              onChange={(e) => {
-                const contact = contacts.find((c) => c.id === e.target.value);
-                if (contact) pickContact(contact);
-              }}
-              className="rounded-xl border border-blush-200 bg-white px-3 py-2 text-sm text-ink outline-none focus:ring-2 focus:ring-blush-400"
-            >
-              <option value="">Pick a saved contact</option>
-              {contacts.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nickname}
-                </option>
-              ))}
-            </select>
+              <label htmlFor="send-saved-contact" className="sr-only">
+                Saved contacts
+              </label>
+              <select
+                id="send-saved-contact"
+                aria-label="Saved contacts"
+                value={selectedContact?.id ?? ""}
+                onChange={(e) => {
+                  const contact = contacts.find((c) => c.id === e.target.value);
+                  if (contact) pickContact(contact);
+                }}
+                className="rounded-xl border border-blush-200 bg-white px-3 py-2 text-sm text-ink outline-none focus:ring-2 focus:ring-blush-400"
+              >
+                <option value="">Pick a saved contact</option>
+                {contacts.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nickname}
+                  </option>
+                ))}
+              </select>
             </>
           )}
-          <Button type="button" variant="secondary" onClick={() => setShowAddressBook((open) => !open)}>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setShowAddressBook((open) => !open)}
+          >
             {showAddressBook ? "Close address book" : "Address book"}
           </Button>
           {scannerSupported === true && (
@@ -1525,9 +1775,8 @@ export function SendForm() {
             </span>
             . If you pasted this address, verify the fingerprint matches the
             recipient&apos;s before sending — especially for large sends.
-            Clipboard-swapping malware changes the middle, so check the first
-            and last characters against a trusted source. This is a warning,
-            not a blocker.
+            Clipboard-swapping malware changes the middle, so check the first and last
+            characters against a trusted source. This is a warning, not a blocker.
           </p>
         )}
         {federation.status === "resolving" && (
@@ -1559,12 +1808,16 @@ export function SendForm() {
             <dl className="mt-2 space-y-1 text-sm">
               <div className="flex justify-between gap-4">
                 <dt className="text-dim dark:text-dim-dark">Domain</dt>
-                <dd className="font-medium text-ink dark:text-ink-dark">{federation.resolution.domain}</dd>
+                <dd className="font-medium text-ink dark:text-ink-dark">
+                  {federation.resolution.domain}
+                </dd>
               </div>
               {federation.resolution.memo && (
                 <div className="flex justify-between gap-4">
                   <dt className="text-dim dark:text-dim-dark">Required memo</dt>
-                  <dd className="text-ink dark:text-ink-dark">{federation.resolution.memo}</dd>
+                  <dd className="text-ink dark:text-ink-dark">
+                    {federation.resolution.memo}
+                  </dd>
                 </div>
               )}
             </dl>
@@ -1573,7 +1826,10 @@ export function SendForm() {
               points. Check the domain spelling and the full account id against who you
               mean to pay — a lookalike domain resolves to someone else&apos;s account.
             </p>
-            <label htmlFor="send-federation-confirmed" className="mt-3 flex items-start gap-2 text-sm text-ink dark:text-ink-dark">
+            <label
+              htmlFor="send-federation-confirmed"
+              className="mt-3 flex items-start gap-2 text-sm text-ink dark:text-ink-dark"
+            >
               <input
                 id="send-federation-confirmed"
                 type="checkbox"
@@ -1595,7 +1851,10 @@ export function SendForm() {
           </div>
         )}
         <div className="flex flex-col gap-1">
-          <label htmlFor="send-asset" className="text-sm font-medium text-ink dark:text-ink-dark">
+          <label
+            htmlFor="send-asset"
+            className="text-sm font-medium text-ink dark:text-ink-dark"
+          >
             Asset
           </label>
           <select
@@ -1646,7 +1905,10 @@ export function SendForm() {
         />
         {!federationMemo && (
           <div className="space-y-2">
-            <label htmlFor="memo-template" className="text-sm font-medium text-ink dark:text-ink-dark">
+            <label
+              htmlFor="memo-template"
+              className="text-sm font-medium text-ink dark:text-ink-dark"
+            >
               Saved memo templates · local only
             </label>
             <div className="flex gap-2">
@@ -1692,7 +1954,9 @@ export function SendForm() {
               </Button>
             </div>
             <div className="flex gap-2">
-              <label htmlFor="send-template-name" className="sr-only">Template name</label>
+              <label htmlFor="send-template-name" className="sr-only">
+                Template name
+              </label>
               <input
                 id="send-template-name"
                 aria-label="Template name"
@@ -1837,6 +2101,25 @@ export function SendForm() {
           >
             {guidance.message}
           </p>
+        )}
+        {preflightInput && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-xl border border-blush-200 px-4 py-3 text-sm dark:border-blush-800"
+          >
+            <p className="font-medium text-ink dark:text-ink-dark">
+              Destination preflight:{" "}
+              {preflightCurrent
+                ? preflightCurrent.status
+                : "checking… (previous verdict invalidated)"}
+            </p>
+            {preflightCurrent?.checks.map((check) => (
+              <p key={check.code} className="mt-1 text-dim dark:text-dim-dark">
+                {check.severity}: {check.message}
+              </p>
+            ))}
+          </div>
         )}
         {error && phase === "editing" && (
           <p role="alert" className="text-sm text-danger">
